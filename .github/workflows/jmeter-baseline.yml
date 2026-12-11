@@ -1,0 +1,41 @@
+name: JMeter Baseline
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'jmeter/**'
+      - 'scripts/**'
+      - '.github/workflows/jmeter-baseline.yml'
+
+jobs:
+  baseline:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Download and install Apache JMeter
+        run: |
+          curl -fsSLO https://archive.apache.org/dist/jmeter/binaries/apache-jmeter-5.6.3.tgz
+          tar -xzf apache-jmeter-5.6.3.tgz
+          echo "$PWD/apache-jmeter-5.6.3/bin" >> "$GITHUB_PATH"
+
+      - name: Run low-volume homepage baseline
+        run: |
+          mkdir -p reports/baseline
+          jmeter -n -t jmeter/SauceDemo_Baseline.jmx \
+            -l reports/baseline/ci-baseline.jtl \
+            -e -o reports/baseline/dashboard
+
+      - name: Upload JMeter results and dashboard
+        uses: actions/upload-artifact@v4
+        with:
+          name: jmeter-baseline-report
+          path: reports/baseline/

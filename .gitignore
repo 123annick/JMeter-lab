@@ -1,0 +1,5 @@
+# JMeter log files and temporary files
+*.log
+*.tmp
+.DS_Store
+# NOTE: reports/ (.jtl results and HTML dashboards) is committed on purpose - it is submission evidence.

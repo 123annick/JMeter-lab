@@ -1,12 +1,13 @@
-# GitHub Actions: runs a SauceDemo JMeter test and publishes its HTML Dashboard.
-# - Runs the baseline automatically when the test plan or this workflow changes.
-# - Run any test by hand: Actions tab > Performance Tests (JMeter) > Run workflow.
+# Runs a JMeter test and saves its HTML Dashboard.
+# - Automatic: a 2-minute baseline runs when the test plan, scripts or this file change.
+# - By hand:   Actions tab > Performance Tests (JMeter) > Run workflow, then pick a test.
 name: Performance Tests (JMeter)
 
 on:
   push:
     paths:
       - "jmeter/**"
+      - "scripts/**"
       - ".github/workflows/performance-tests.yml"
   workflow_dispatch:
     inputs:
@@ -16,66 +17,50 @@ on:
         options: [baseline, load, peak, stress, endurance]
         default: baseline
       users:
-        description: "Virtual users (leave empty for the plan's default)"
+        description: "Number of users (empty = the test's normal number)"
         required: false
-        default: ""
       duration:
-        description: "Duration in seconds"
+        description: "Duration in seconds (empty = the test's normal duration)"
         required: false
-        default: "120"
 
 jobs:
   jmeter:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      JMETER_VERSION: "5.6.3"
-      TEST: ${{ github.event.inputs.test || 'baseline' }}
-      USERS: ${{ github.event.inputs.users }}
-      DURATION: ${{ github.event.inputs.duration || '120' }}
+      TEST: ${{ inputs.test || 'baseline' }}
+      USERS: ${{ inputs.users }}
+      DURATION: ${{ github.event_name == 'push' && '120' || inputs.duration }}
+
     steps:
-      - name: Checkout repository
+      - name: Get the code
         uses: actions/checkout@v4
 
-      - name: Set up Java 17
+      - name: Install Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
-      - name: Install Apache JMeter
+      - name: Install JMeter
         run: |
-          curl -fsSL "https://archive.apache.org/dist/jmeter/binaries/apache-jmeter-${JMETER_VERSION}.tgz" | tar xz
-          echo "$PWD/apache-jmeter-${JMETER_VERSION}/bin" >> "$GITHUB_PATH"
+          curl -fsSL https://archive.apache.org/dist/jmeter/binaries/apache-jmeter-5.6.3.tgz | tar xz -C "$HOME"
+          echo "$HOME/apache-jmeter-5.6.3/bin" >> "$GITHUB_PATH"
 
-      - name: Run test (non-GUI) and generate HTML Dashboard
-        run: |
-          PLAN_TEST="$TEST"; [ "$TEST" = "load" ] && PLAN_TEST="medium"
-          ARGS="-Jtest=$PLAN_TEST -Jduration=$DURATION"
-          [ -n "$USERS" ] && ARGS="$ARGS -Jusers=$USERS"
-          mkdir -p "ci-results/$TEST"
-          jmeter -n -t jmeter/SauceDemo_Performance_Test.jmx $ARGS \
-            -Jjmeter.reportgenerator.apdex_satisfied_threshold=2000 \
-            -Jjmeter.reportgenerator.apdex_tolerated_threshold=4000 \
-            -l "ci-results/$TEST/$TEST.jtl" -e -o "ci-results/$TEST/dashboard"
+      - name: Run the test and create the HTML Dashboard
+        run: bash scripts/run_test.sh "$TEST" "$USERS" "$DURATION"
 
-      - name: Quality gate - error rate must be 1% or less (not applied to stress)
+      # The stress test is expected to find failures, so it is not checked here.
+      - name: Fail the build if more than 1% of requests failed
         if: env.TEST != 'stress'
         run: |
-          python3 - <<'PY'
-          import csv, os, sys
-          rows = list(csv.DictReader(open(f"ci-results/{os.environ['TEST']}/{os.environ['TEST']}.jtl")))
-          failed = sum(r["success"] != "true" for r in rows)
-          rate = 100 * failed / max(len(rows), 1)
-          print(f"Samples: {len(rows)}  Failed: {failed}  Error rate: {rate:.2f}%")
-          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
-              f.write(f"### {os.environ['TEST']} run\n\nSamples: {len(rows)} | Failed: {failed} | Error rate: {rate:.2f}%\n")
-          sys.exit(1 if rate > 1 else 0)
-          PY
+          ERROR_RATE=$(jq '.Total.errorPct' "reports/$TEST/dashboard/statistics.json")
+          echo "$TEST error rate: $ERROR_RATE %" | tee -a "$GITHUB_STEP_SUMMARY"
+          jq -e '.Total.errorPct <= 1' "reports/$TEST/dashboard/statistics.json"
 
-      - name: Upload HTML Dashboard and results
+      - name: Save the dashboard and results
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: jmeter-${{ env.TEST }}-dashboard
-          path: ci-results/
+          path: reports/${{ env.TEST }}/

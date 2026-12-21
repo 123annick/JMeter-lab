@@ -7,14 +7,13 @@ including HTML Dashboard reports and a GitHub Actions pipeline.
 
 | Deliverable | File |
 | --- | --- |
-| Performance Test Plan documentation | `docs/Performance_Test_Plan.md` and `docs/SauceDemo_Performance_Test_Plan.pdf` |
+| Performance Test Plan documentation | `docs/SauceDemo_Performance_Test_Plan.pdf` |
 | JMeter test plan | `jmeter/SauceDemo_Performance_Test.jmx` |
 | HTML Dashboards | `reports/<test>/dashboard/index.html` for baseline, load, peak, stress and endurance |
 | CI/CD integration | `.github/workflows/performance-tests.yml` |
 | Final performance report | `docs/Final_Performance_Report.md` |
 
-Supporting files: `scripts/` runs a test, `jmeter/report.properties` holds the report settings, and
-`jmeter/SauceDemo_Smoke_Check.jmx` is a one-request check that the site is up.
+Supporting files: `scripts/` runs a test, `jmeter/report.properties` holds the report settings.
 
 ## How the JMeter test plan works
 

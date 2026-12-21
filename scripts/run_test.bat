@@ -14,9 +14,20 @@ set "OPTIONS=-Jtest=%TEST%"
 if not "%~2"=="" set "OPTIONS=%OPTIONS% -Jusers=%~2"
 if not "%~3"=="" set "OPTIONS=%OPTIONS% -Jduration=%~3"
 
-REM 2. Find JMeter: use JMETER_HOME if it is set, otherwise expect jmeter on PATH
+REM 2. Find JMeter: JMETER_HOME if set, else C:\Tools\apache-jmeter-5.6.3, else jmeter on PATH
 set "JMETER=jmeter"
+if exist "C:\Tools\apache-jmeter-5.6.3\bin\jmeter.bat" set "JMETER=C:\Tools\apache-jmeter-5.6.3\bin\jmeter.bat"
 if defined JMETER_HOME set "JMETER=%JMETER_HOME%\bin\jmeter.bat"
+set "FOUND=yes"
+if "%JMETER%"=="jmeter" (
+  where jmeter >nul 2>nul || set "FOUND=no"
+) else (
+  if not exist "%JMETER%" set "FOUND=no"
+)
+if "%FOUND%"=="no" (
+  echo JMeter not found at "%JMETER%". Set JMETER_HOME to your JMeter folder. Old results were not touched.
+  exit /b 1
+)
 
 REM 3. Delete the old results of this test (JMeter needs an empty dashboard folder)
 set "OUT=reports\%TEST%"
